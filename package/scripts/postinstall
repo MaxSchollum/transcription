@@ -1,0 +1,42 @@
+#!/bin/bash
+
+set -u
+
+PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+APP_ROOT="/Library/Application Support/Transcribe Media to TXT"
+WORKFLOW_SOURCE="$APP_ROOT/workflows/Transcribe Media to TXT.workflow"
+LOG_FILE="/var/log/transcribe-media-to-txt-install.log"
+
+log() {
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$LOG_FILE"
+}
+
+console_user="$(stat -f '%Su' /dev/console)"
+if [ -z "$console_user" ] || [ "$console_user" = "root" ] || [ "$console_user" = "loginwindow" ]; then
+  log "Could not determine the logged-in user for Finder Quick Action install."
+  exit 0
+fi
+
+user_home="$(dscl . -read "/Users/$console_user" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+if [ -z "$user_home" ]; then
+  log "Could not determine home directory for $console_user."
+  exit 0
+fi
+
+services_dir="$user_home/Library/Services"
+workflow_target="$services_dir/Transcribe Media to TXT.workflow"
+
+mkdir -p "$services_dir"
+rm -rf "$workflow_target"
+ditto "$WORKFLOW_SOURCE" "$workflow_target"
+chown -R "$console_user" "$workflow_target"
+chmod +x "$APP_ROOT/bin/"*.sh "$APP_ROOT/bin/transcribe_with_mlx.py"
+
+if ! "$APP_ROOT/bin/bootstrap_runtime.sh"; then
+  log "Runtime bootstrap failed."
+  exit 1
+fi
+log "Installed Finder Quick Action for $console_user."
+
+exit 0
